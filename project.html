@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>本地项目 · Agent Studio</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="project.css" />
+  </head>
+  <body>
+    <header>
+      <strong>Agent Studio</strong><span>本地项目　 /　 v0.4</span
+      ><small id="mode">浏览器只读</small><button id="home">返回演示</button>
+    </header>
+    <main id="local">
+      <div class="heading">
+        <div>
+          <h1 id="projectName">打开本地项目</h1>
+          <p id="status" role="status">
+            选择项目根目录，在本机识别文档与研发工单。
+          </p>
+        </div>
+        <div class="tools end">
+          <button id="clear" class="outline" hidden>移除项目</button
+          ><button id="reload" class="outline" hidden>重新扫描</button
+          ><button id="pick" class="primary">选择本地文件夹</button>
+        </div>
+      </div>
+      <input type="file" id="folder" webkitdirectory multiple hidden />
+      <section id="welcome">
+        <div class="source">
+          <h2>只读工作区</h2>
+          <p>
+            项目内容仅保留在当前页面内存，不上传、不写入仓库或浏览器存储。刷新或离开后重新选择。请仅选择获准访问的项目目录。
+          </p>
+          <p id="fallback">
+            若系统弹窗显示“上传”，这里只会在浏览器中读取文件。也可使用
+            <button class="link" id="alternate">兼容模式选择目录</button>。
+          </p>
+        </div>
+        <h2>识别规则</h2>
+        <div class="rules">
+          <p><b>Docs</b>README.md、AGENTS.md、docs/</p>
+          <p><b>Memory</b>MEMORY.md、memory/、.agent-studio/memory/</p>
+          <p><b>Spec</b>spec.md、PRD.md、specs/、requirements/</p>
+          <p><b>Tickets</b>tickets.yaml、tasks.md、issues/、工单清单</p>
+        </div>
+        <p>
+          支持 Markdown、文本、JSON、YAML
+          等。忽略常见依赖、构建目录和敏感文件名。每份最多 512 KiB，合计 12
+          MiB、1,200 份或 60,000
+          个目录条目。文件名过滤无法识别正文中的敏感内容。
+        </p>
+        <details id="daemon">
+          <summary>使用本地 Daemon · Node.js 22+</summary>
+          <p>
+            下载并完整解压
+            <a
+              href="https://github.com/LuoboTian/agent-studio/archive/refs/heads/main.zip"
+              rel="noreferrer"
+              >Agent Studio 源码</a
+            >，在解压后的目录打开终端运行
+          </p>
+          <pre>node daemon.cjs "/你的项目目录"</pre>
+          <p>
+            打开终端打印的专属本机链接，保持进程运行即可随时重新扫描。按 Ctrl+C
+            停止。服务只读取指定目录，网页与文件数据均来自本机。不要分享链接。
+          </p>
+        </details>
+      </section>
+      <section id="reader" hidden>
+        <div id="filters"></div>
+        <div class="catalog">
+          <div>
+            <input
+              id="search"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="搜索文件名、路径、需求 ID 或正文"
+              aria-label="搜索项目资料"
+              type="search"
+            />
+            <div id="items"></div>
+          </div>
+          <article>
+            <div class="line">
+              <h2 id="filename"></h2>
+              <small id="size"></small>
+            </div>
+            <p id="path"></p>
+            <div id="related"></div>
+            <pre id="preview"></pre>
+          </article>
+        </div>
+      </section>
+    </main>
+    <script src="scanner.js"></script>
+    <script src="project.js"></script>
+  </body>
+</html>

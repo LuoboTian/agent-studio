@@ -164,7 +164,7 @@ function workspace() {
     "按需求 ID 串联每次交接、交付物和发布结果。",
     "按需求管理文档，修改保留版本历史。",
     "按来源与适用范围管理长期约定，停用后不再加入上下文。",
-    "模拟从本地项目目录识别规范与资料，所有操作仅在浏览器内生效。",
+    "选择真实文件夹进入独立只读工作区，或使用下方的模拟项目。",
     "使用虚构工单预览只读同步，不访问网络或写回外部系统。",
   ][page - 5];
   const action =
@@ -177,7 +177,7 @@ function workspace() {
             "primary",
           )
         : page === 8
-          ? btn("模拟接入项目", "connect()", "primary")
+          ? `<a class="localLink" href="project.html">选择本地文件夹 →</a> ${btn("模拟接入项目", "connect()")}`
           : "";
   $("main").innerHTML =
     `<div class="heading"><div><h1>${pages[page]}</h1><p>${intro}</p></div><div class="end">${action}</div></div><div id="panel"></div>`;
