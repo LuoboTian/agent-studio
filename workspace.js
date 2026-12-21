@@ -105,6 +105,7 @@ function searchable(t) {
   return [
     t.id,
     t.title,
+    ...tickets(t).map((k) => fullID(t, k) + " " + k.name),
     a[0],
     a[7],
     ...(t.stage >= 2 ? a.slice(1, 4) : []),
@@ -119,7 +120,7 @@ function searchable(t) {
 }
 function lookup() {
   show(
-    '<h1>搜索需求与交付记录</h1><p>输入需求编号、外部工单、提交 SHA、PR 或文档名</p><input id="lookup" type="search" placeholder="例如 ' +
+    '<h1>搜索需求与交付记录</h1><p>输入需求或工单编号、外部引用、提交 SHA、PR 或文档名</p><input id="lookup" type="search" placeholder="例如 ' +
       anchor(7) +
       ' 或 #92"><div id="hits"></div>',
   );
@@ -131,10 +132,16 @@ function lookup() {
     );
     $("#hits").innerHTML =
       matches
-        .map(
-          (t) =>
-            `<button class="entry" onclick="trace('${t.id}')"><span><code>${t.id} · ${refs(t)[0]}</code><br>${t.title}</span>${badge(t)}</button>`,
-        )
+        .map((t) => {
+          const k = tickets(t).find(
+            (k) =>
+              fullID(t, k).toLowerCase() === input.value.trim().toLowerCase(),
+          );
+          const action = k
+            ? "openTickets('" + t.id + "'," + k.no + ")"
+            : "trace('" + t.id + "')";
+          return `<button class="entry" onclick="${action}"><span><code>${t.id} · ${refs(t)[0]}</code><br>${t.title}</span>${badge(t)}</button>`;
+        })
         .join("") || "<p>没有关联的需求</p>";
   };
   input.oninput();
@@ -200,7 +207,7 @@ function drawTrace() {
     ],
     [
       "并行开发",
-      t.server ? "iOS / BE / QA" : "iOS / QA",
+      [...new Set(jobs(t, 2).map((j) => j[0]))].join(" / "),
       branch + " · " + pr,
       sha + " · " + t.task,
     ],
@@ -212,7 +219,7 @@ function drawTrace() {
     ],
     [
       "发布上线",
-      t.server ? "SRE" : "APP",
+      jobs(t, 4)[0][0],
       "构建 " + version + " · " + (t.stage > 4 ? "已上线" : summary(t)),
       t.stage > 4
         ? "发布授权已通过，构建与提交 " + sha + " 已关联。"
@@ -266,7 +273,7 @@ function drawTrace() {
     ),
   ];
   $("#panel").innerHTML =
-    `<div class="traceTop"><select aria-label="选择需求" onchange="trace(this.value)">${data.tasks.map((x) => '<option value="' + x.id + '" ' + (t === x ? "selected" : "") + ">" + x.id + "　" + x.title + "</option>").join("")}</select>${badge(t)}${btn("流转操作", "detail(selected)")}</div>
+    `<div class="traceTop"><select aria-label="选择需求" onchange="trace(this.value)">${data.tasks.map((x) => '<option value="' + x.id + '" ' + (t === x ? "selected" : "") + ">" + x.id + "　" + x.title + "</option>").join("")}</select>${badge(t)}${btn("Spec 与工单", "openTickets(selected)")}${btn("流转操作", "detail(selected)")}</div>
  <div class="split"><div><div class="tabs">${["交付链路", "事件日志", "上下文预览"].map((n, i) => btn(n, "tab=" + i + ";drawTrace()", tab === i ? "active" : "")).join("")}</div>
  ${[timeline, logs, '<label>岗位　<select onchange="roleScope=this.value;drawTrace()">' + opt(["全部岗位", "产品经理", "设计师", ...scope.slice(2)], roleScope) + "</select></label><p>包含本需求文档、项目全员记忆和符合岗位范围的需求记忆。</p>" + (context.map((r) => recordRow(r, true)).join("") || "<p>暂无相关资料</p>")][tab]}</div>
  <div class="rail"><h2>追踪标识</h2><p>需求 ID　${t.id}</p><p>来源　${origin}</p><p>执行批次　${run}</p>${t.stage >= 3 ? "<p>变更　" + pr + " · " + sha + "</p>" : ""}${t.stage >= 4 ? "<p>构建　" + version + "</p>" : ""}
@@ -460,7 +467,7 @@ function syncTask(i) {
       state: "run",
       stage: 0,
       task: "完成客户端开发",
-      finished: [],
+
       external: providers[i] + " " + remoteIDs[i],
     };
     data.tasks.unshift(t);

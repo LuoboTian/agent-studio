@@ -44,6 +44,7 @@ const pages = [
   "项目记忆",
   "项目接入",
   "外部系统",
+  "需求工单",
 ];
 const states = {
   all: "全部需求",
@@ -56,6 +57,9 @@ const roles = {
   PM: ["产品经理", "#fcead2"],
   UI: ["设计师", "#f8e1ea"],
   iOS: ["客户端研发", "#daebfb"],
+  Web: ["前端研发", "#e5efe5"],
+  Android: ["Android 研发", "#e2f4dc"],
+  Harmony: ["鸿蒙研发", "#f8e1da"],
   BE: ["后端研发", "#e3e7f8"],
   QA: ["测试工程师", "#d7f3e8"],
   SRE: ["可靠性工程师", "#ffebd9"],
@@ -69,34 +73,13 @@ const escapeText = (s) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 const key = "studio-demo-v2-" + prefix;
-let page = location.hash === "#trace" ? 5 : 0,
+let page =
+    location.hash === "#tickets" ? 10 : location.hash === "#trace" ? 5 : 0,
   filter = "all",
   view = 0,
   search = "",
   timer,
   data;
-function jobs(t, n = t.stage) {
-  return (
-    [
-      [["PM", "确定范围和验收标准"]],
-      [["UI", t.hint && !t.server ? t.hint : "完成交互原型"]],
-      [
-        ["iOS", t.task],
-        ...(t.server ? [["BE", "实现接口与鉴权"]] : []),
-        ["QA", "准备边界测试用例"],
-      ],
-      [
-        ["QA", "功能回归"],
-        ["UI", "核对设计还原度"],
-      ],
-      t.server
-        ? [["SRE", "灰度部署并检查错误率"]]
-        : [["APP", "提交审核并模拟上线"]],
-      t.server ? [["SRE", "观察延迟与错误率"]] : [["QA", "验证线上版本"]],
-    ][n] || []
-  );
-}
-const active = (t) => jobs(t).filter(([r]) => !t.finished.includes(r));
 function init() {
   const tasks = seed.map(([title, stage, state, task, server, hint], i) => ({
     id: prefix + "-" + (base + i),
@@ -106,7 +89,6 @@ function init() {
     task,
     server,
     hint,
-    finished: [],
   }));
   data = { tasks, events: [], clock: 540 };
   for (let n = 0; n <= 6; n++)
@@ -144,47 +126,41 @@ function summary(t) {
   if (t.state === "stop") return t.hint || "等待回滚";
   if (t.state === "done") return "已完成观察";
   return (
-    active(t)
-      .map((a) => a[0])
-      .join(" + ") +
+    team(t) +
     " · " +
-    (t.stage === 2 && active(t).length === jobs(t).length
-      ? "并行开发与测试准备"
-      : active(t)[0][1])
+    (active(t).length > 1 ? active(t).length + " 项工单并行" : active(t)[0][1])
   );
 }
 function next(t) {
-  t.finished = [];
   t.stage++;
   t.state = t.stage === 6 ? "done" : t.stage === 4 ? "wait" : "run";
   log(t, (phases[t.stage] || "已完成") + " · " + summary(t));
 }
-function change(t, action, role) {
+function change(t, action, ticketNo) {
   if (action === "rollback") {
     log(t, "停止发布 · " + refs(t).slice(2, 6).join(" / "));
-    t.stage = 2;
-    t.finished = [];
-    t.state = "run";
-    t.revision = (t.revision || 1) + 1;
+    reopen(t, 2);
     log(t, "SRE 回滚至上一稳定版本，交由研发修复并重新验收");
   } else if (action === "reject") {
     if (t.stage === 4) log(t, "退回构建 · " + refs(t).slice(2, 6).join(" / "));
-    t.stage = t.stage === 1 ? 1 : 2;
-    t.state = "run";
-    t.finished = [];
-    t.revision = (t.revision || 1) + 1;
+    reopen(t, t.stage === 1 ? 1 : 2);
     log(t, "审批退回，重新进入" + phases[t.stage]);
   } else if (action === "approve") {
     log(t, "负责人批准" + phases[t.stage]);
     if (t.stage === 1) next(t);
     else t.state = "run";
   } else if (t.state === "run") {
-    for (const [r, task] of active(t))
-      if (!role || role === r) {
-        t.finished.push(r);
-        log(t, r + " 已完成 · " + task);
+    for (const [r, task, n] of active(t))
+      if (ticketNo == null || ticketNo === "" || Number(ticketNo) === n) {
+        const k = tickets(t)[n];
+        k.done = true;
+        log(t, fullID(t, k) + " · " + r + " 已完成 · " + task);
       }
-    if (!active(t).length) {
+    if (
+      tickets(t)
+        .filter((k) => k.stage === t.stage)
+        .every((k) => k.done)
+    ) {
       if (t.stage === 1) {
         t.state = "wait";
         log(t, "已提交原型，等待设计确认");
@@ -245,12 +221,15 @@ function render() {
         '" onclick="go(' +
         i +
         ')">' +
-        icon(i < 5 ? i : i + 7) +
+        icon(i === 10 ? 10 : i < 5 ? i : i + 7) +
         p +
         (i === 1 ? "<b>" + count("wait") + "</b>" : "") +
         "</button>",
     )
     .join("");
+  const nav = $("nav");
+  nav.insertBefore(nav.lastElementChild, nav.querySelectorAll("button")[1]);
+  if (page === 10) return ticketPage();
   if (page >= 5) return workspace();
   const intro = [
     count("run") +
@@ -390,8 +369,16 @@ function loadRows(short) {
   const rows = Object.keys(roles)
     .map((r) => [
       r,
-      data.tasks.filter(
-        (t) => t.state === "run" && active(t).some((a) => a[0] === r),
+      data.tasks.flatMap((t) =>
+        t.state === "run"
+          ? active(t)
+              .filter((a) => a[0] === r)
+              .map((a) => ({
+                id: t.id,
+                no: a[2],
+                title: t.title + " " + shortID(a[2]),
+              }))
+          : [],
       ),
     ])
     .sort((a, b) => b[1].length - a[1].length);
@@ -408,7 +395,7 @@ function loadRows(short) {
           .map(
             (t) =>
               '<button style="padding:0 6px 0 0;text-decoration:underline" ' +
-              openAttr(t) +
+              ("onclick=\"openTickets('" + t.id + "'," + t.no + ')"') +
               ">" +
               t.title +
               "</button>",
@@ -505,9 +492,7 @@ function track(t) {
     (t.state === "done"
       ? badge(t)
       : t.state === "run"
-        ? active(t)
-            .map((a) => a[0])
-            .join(" + ")
+        ? team(t)
         : t.state === "stop"
           ? "SRE · 错误率超标"
           : t.stage === 1
@@ -536,7 +521,7 @@ dialog.onclick = (e) => {
 };
 function detail(id) {
   const t = get(id);
-  const act = (action, label, role = "", cls = "primary") =>
+  const act = (action, label, ticketNo = "", cls = "primary") =>
     '<button class="' +
     cls +
     '" onclick="apply(\'' +
@@ -544,7 +529,7 @@ function detail(id) {
     "','" +
     action +
     "','" +
-    role +
+    ticketNo +
     "')\">" +
     label +
     "</button>";
@@ -553,20 +538,23 @@ function detail(id) {
       const now = i === t.stage,
         pass = i < t.stage;
       const tasks = jobs(t, i)
-        .map(([r, task]) => {
-          const done = pass || (now && t.finished.includes(r));
+        .map(([r, task, n]) => {
+          const k = tickets(t)[n],
+            done = k.done;
           return (
             '<div class="work"><span>' +
+            shortID(n) +
+            " · " +
             r +
             " · " +
             task +
             "</span>" +
             (done
               ? "已完成"
-              : now && t.state === "run"
-                ? act("finish", "完成", r, "outline")
+              : now && statusOf(t, k) === "执行中"
+                ? act("finish", "完成", n, "outline")
                 : now
-                  ? states[t.state]
+                  ? statusOf(t, k)
                   : "待开始") +
             "</div>"
           );
@@ -583,7 +571,7 @@ function detail(id) {
           ? tasks
           : "<p>" +
             jobs(t, i)
-              .map((a) => a.join(" · "))
+              .map(([r, title]) => r + " · " + title)
               .join("，") +
             "</p>") +
         "</div>"
@@ -617,7 +605,9 @@ function detail(id) {
       t.title +
       "</h1><p>" +
       summary(t) +
-      '</p><button class="outline jump" onclick="trace(\'' +
+      "</p>" +
+      btn("Spec 与工单 →", "openTickets('" + id + "')", "link") +
+      '<button class="outline jump" onclick="trace(\'' +
       id +
       "')\">查看全链路与关联资料 →</button>" +
       info +
@@ -628,7 +618,7 @@ function detail(id) {
       "<h2>流转日志</h2>" +
       history,
     t.state === "run"
-      ? act("finish", "完成本阶段任务")
+      ? act("finish", "完成本轮可执行工单")
       : t.state === "wait"
         ? act("reject", "退回修改", "", "outline") +
           act("approve", t.stage === 1 ? "确认设计" : "模拟批准发布")
@@ -637,40 +627,15 @@ function detail(id) {
           : '<button class="outline" onclick="dialog.close()">关闭</button>',
   );
 }
-function apply(id, action, role) {
-  change(get(id), action, role);
+function apply(id, action, ticketNo) {
+  change(get(id), action, ticketNo);
   save();
   detail(id);
 }
 function resetDemo() {
   show(
     "<h1>恢复初始演示？</h1><p>将清除本项目的模拟操作和新增需求。</p>",
-    '<button onclick="dialog.close()">取消</button><button class="primary" onclick="dialog.close();init();page=0;view=0;filter=\'all\';search=\'\';save()">确认重置</button>',
+    '<button onclick="dialog.close()">取消</button><button class="primary" onclick="dialog.close();init();page=0;focusID=null;ticketFilter=&quot;全部&quot;;view=0;filter=\'all\';search=\'\';save()">确认重置</button>',
   );
-}
-function createTask() {
-  show(
-    '<h1>新建模拟需求</h1><form><label>需求名称<input required maxlength="24" placeholder="填写需求名称" autofocus></label><label>涉及范围<select><option>仅客户端</option><option>客户端 + 后端 + SRE</option></select></label><button class="primary">加入需求分析</button></form>',
-  );
-  $("form").onsubmit = (e) => {
-    e.preventDefault();
-    const name = $("form input").value.trim();
-    if (!name) return;
-    const t = {
-      id: prefix + "-" + (base + data.tasks.length),
-      title: escapeText(name),
-      server: !!$("form select").selectedIndex,
-      stage: 0,
-      state: "run",
-      task: "完成客户端开发",
-      finished: [],
-    };
-    data.tasks.unshift(t);
-    log(t, "PM 开始需求分析");
-    search = "";
-    filter = "all";
-    save();
-    detail(t.id);
-  };
 }
 render();
