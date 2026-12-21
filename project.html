@@ -14,7 +14,7 @@
   </head>
   <body>
     <header>
-      <strong>Agent Studio</strong><span>本地项目　 /　 v0.4</span
+      <strong>Agent Studio</strong><span>本地项目　 /　 v0.5</span
       ><small id="mode">浏览器只读</small><button id="home">返回演示</button>
     </header>
     <main id="local">
@@ -66,7 +66,7 @@
               >Agent Studio 源码</a
             >，在解压后的目录打开终端运行
           </p>
-          <pre>node daemon.cjs "/你的项目目录"</pre>
+          <pre>node cli.cjs start "/你的项目目录" --open</pre>
           <p>
             打开终端打印的专属本机链接，保持进程运行即可随时重新扫描。按 Ctrl+C
             停止。服务只读取指定目录，网页与文件数据均来自本机。不要分享链接。

@@ -51,12 +51,15 @@ async function* walk(root, dir = root) {
     } else yield {};
   }
 }
-async function start() {
-  if (process.argv.length !== 3 || process.argv[2].startsWith("-"))
-    throw Error();
-  const root = await fs.realpath(process.argv[2]);
+async function projectRoot(dir) {
+  const root = await fs.realpath(dir);
   if (!(await fs.stat(root)).isDirectory() || root === path.parse(root).root)
-    throw Error();
+    throw Error("请指定有效项目目录，不能使用文件系统根目录。");
+  return root;
+}
+
+async function start(root) {
+  const instance = randomBytes(16).toString("hex");
   const key = randomBytes(32).toString("hex");
   const types = {
     "project.html": "text/html; charset=utf-8",
@@ -92,6 +95,10 @@ async function start() {
       (req.headers.origin && req.headers.origin !== "http://" + host)
     )
       return deny();
+    if (req.url === "/health") {
+      res.setHeader("Content-Type", "text/plain");
+      return res.end(instance);
+    }
     const asset = assets.get(req.url);
     if (asset) {
       res.setHeader("Content-Type", asset.type);
@@ -111,21 +118,35 @@ async function start() {
       busy = false;
     }
   });
-  server.listen(0, "127.0.0.1", () => {
-    console.log(
-      "Agent Studio v0.4 · 只读本机服务。请勿分享链接。按 Ctrl+C 停止。",
-    );
-    console.log(
-      "http://127.0.0.1:" +
-        server.address().port +
-        "/project.html#access=" +
-        key,
-    );
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
   });
+  return { server, session: { port: server.address().port, key, instance } };
 }
-start().catch(() => {
-  console.error(
-    '请检查项目目录与程序文件。用法：node daemon.cjs "/path/to/project"',
-  );
-  process.exitCode = 1;
-});
+
+function link({ port, key }) {
+  return `http://127.0.0.1:${port}/project.html#access=${key}`;
+}
+
+module.exports = { projectRoot, start, link };
+
+if (require.main === module) {
+  if (process.argv.length !== 3 || process.argv[2].startsWith("-")) {
+    console.error('用法：node daemon.cjs "/path/to/project"');
+    process.exitCode = 1;
+  } else {
+    projectRoot(process.argv[2])
+      .then(start)
+      .then(({ session }) => {
+        console.log(
+          "Agent Studio · 只读本机服务。请勿分享链接。按 Ctrl+C 停止。",
+        );
+        console.log(link(session));
+      })
+      .catch(() => {
+        console.error("请检查项目目录与程序文件。");
+        process.exitCode = 1;
+      });
+  }
+}

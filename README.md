@@ -1,6 +1,32 @@
-# Agent Studio · v0.4
+# Agent Studio · v0.5
 
 下载 ZIP 并完整解压后，用浏览器打开 `index.html` 即可，无需构建、账号或网络。
+
+## v0.5 本地 CLI
+
+需要 Node.js 22+，无第三方运行时依赖。在解压后的源码目录执行以下命令。也可以直接运行 `node cli.cjs start "/path/to/project" --open`，跳过安装。
+
+```sh
+npm pack --ignore-scripts
+npm install -g ./agent-studio-0.5.0.tgz
+cd "/path/to/project"
+agent-studio doctor
+agent-studio start --open
+```
+
+安装包只含 CLI 和只读工作区。演示看板请用源码中的 `index.html`。以上命令从本地文件安装，无需从公共源下载同名包。
+
+| 命令 | 用途 |
+| --- | --- |
+| `agent-studio init` | 可选。创建 `.agent-studio/` 下的 docs、memory、specs 和 tickets 空目录。重复运行保留原内容，遇到同名文件或符号链接会停止。 |
+| `agent-studio start` | 启动前台只读服务并打印私密链接，加 `--open` 可打开默认浏览器。无需提前初始化。 |
+| `agent-studio status` | 显示本项目的进程和端口，不输出访问密钥。 |
+| `agent-studio dashboard` | 用默认浏览器打开运行中的只读工作区。加 `--url` 仅打印私密链接。 |
+| `agent-studio doctor` | 检查 Node.js、程序文件、目录权限和运行状态。 |
+
+各命令默认操作当前目录，也可指定路径。保留启动终端，在另一终端运行 `agent-studio status "/path/to/project"`。不同目录可并行启动，重复启动同一目录会复用服务。按 Ctrl+C 停止各自的服务。
+
+CLI 将端口、进程号和临时访问凭据保存在用户主目录的 `.agent-studio-runtime` 中。正常退出会清理对应记录，异常退出后再次启动会检查失效记录。请勿分享终端中的访问链接。只有 `init` 会主动在目标项目中建目录。旧入口 `node daemon.cjs` 仍可独立使用，不纳入 CLI 状态管理。
 
 ## 打开真实项目
 
