@@ -15,6 +15,13 @@ const icons = [
   "M4 6h16M4 12h16M4 18h16M8 4v4M15 10v4M10 16v4",
   "M4 4v16M12 4v10M20 4v13",
 ];
+icons.push(
+  "M3 6h6v5H3zM15 13h6v5h-6zM9 8h3v8h3",
+  "M5 3h10l4 4v14H5zM14 3v5h5M9 12h6M9 16h5",
+  "M5 3h14v18H5zM9 3v18M13 8h3M13 12h3",
+  "M2 6h8l2 3h10v11H2zM12 11v6M9 14h6",
+  "M10 14l4-4M7 11l-2 2a4 4 0 0 0 6 6l2-2M17 13l2-2a4 4 0 0 0-6-6l-2 2",
+);
 function icon(i, w = 17) {
   return (
     '<svg aria-hidden="true" width="' +
@@ -26,7 +33,18 @@ function icon(i, w = 17) {
     '"/></svg>'
   );
 }
-const pages = ["需求看板", "待我审批", "流转日志", "Agent 负载", "运维 SRE"];
+const pages = [
+  "需求看板",
+  "待我审批",
+  "流转日志",
+  "Agent 负载",
+  "运维 SRE",
+  "全链路追踪",
+  "项目文档",
+  "项目记忆",
+  "项目接入",
+  "外部系统",
+];
 const states = {
   all: "全部需求",
   run: "并行中",
@@ -50,8 +68,8 @@ const escapeText = (s) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-const key = "studio-demo-v1-" + prefix;
-let page = 0,
+const key = "studio-demo-v2-" + prefix;
+let page = location.hash === "#trace" ? 5 : 0,
   filter = "all",
   view = 0,
   search = "",
@@ -73,8 +91,8 @@ function jobs(t, n = t.stage) {
       ],
       t.server
         ? [["SRE", "灰度部署并检查错误率"]]
-        : [["APP", "分发内部测试构建"]],
-      t.server ? [["SRE", "观察延迟与错误率"]] : [["QA", "验证内测构建"]],
+        : [["APP", "提交审核并模拟上线"]],
+      t.server ? [["SRE", "观察延迟与错误率"]] : [["QA", "验证线上版本"]],
     ][n] || []
   );
 }
@@ -104,6 +122,7 @@ function init() {
                 jobs(t, n)
                   .map((a) => a[0])
                   .join(" / "),
+          n,
         );
   for (const t of [...tasks].reverse())
     if (t.state !== "done") log(t, summary(t));
@@ -112,12 +131,12 @@ try {
   data = JSON.parse(localStorage.getItem(key));
 } catch {}
 if (!data) init();
-function log(t, msg) {
+function log(t, msg, stage = t.stage) {
   const m = (data.clock += 5);
   const stamp =
     (m >= 1440 ? "第" + (1 + Math.floor(m / 1440)) + "天 " : "") +
     new Date(m * 60000).toISOString().slice(11, 16);
-  data.events.unshift({ id: t.id, msg, stamp });
+  data.events.unshift({ id: t.id, msg, stamp, stage, run: refs(t)[7] });
 }
 function summary(t) {
   if (t.state === "wait")
@@ -142,14 +161,18 @@ function next(t) {
 }
 function change(t, action, role) {
   if (action === "rollback") {
+    log(t, "停止发布 · " + refs(t).slice(2, 6).join(" / "));
     t.stage = 2;
     t.finished = [];
     t.state = "run";
+    t.revision = (t.revision || 1) + 1;
     log(t, "SRE 回滚至上一稳定版本，交由研发修复并重新验收");
   } else if (action === "reject") {
+    if (t.stage === 4) log(t, "退回构建 · " + refs(t).slice(2, 6).join(" / "));
     t.stage = t.stage === 1 ? 1 : 2;
     t.state = "run";
     t.finished = [];
+    t.revision = (t.revision || 1) + 1;
     log(t, "审批退回，重新进入" + phases[t.stage]);
   } else if (action === "approve") {
     log(t, "负责人批准" + phases[t.stage]);
@@ -195,30 +218,40 @@ function advance() {
 }
 function go(n) {
   page = n;
+  query = "";
+  archived = false;
   filter = "all";
   search = "";
   render();
 }
 function render() {
+  prepare();
+  if (!get(selected)) selected = prefix + "-" + (base + 7);
+
   $("nav").innerHTML = pages
     .map(
       (p, i) =>
         (i === 0
           ? "<label>项目工作台</label>"
-          : i === 3
-            ? "<label>团队与服务</label>"
-            : "") +
+          : i === 5
+            ? "<label>追踪与知识</label>"
+            : i === 8
+              ? "<label>项目设置</label>"
+              : i === 3
+                ? "<label>团队与服务</label>"
+                : "") +
         '<button class="' +
         (i === page ? "active" : "") +
         '" onclick="go(' +
         i +
         ')">' +
-        icon(i) +
+        icon(i < 5 ? i : i + 7) +
         p +
         (i === 1 ? "<b>" + count("wait") + "</b>" : "") +
         "</button>",
     )
     .join("");
+  if (page >= 5) return workspace();
   const intro = [
     count("run") +
       " 条需求正在并行推进，" +
@@ -391,7 +424,7 @@ function list() {
   const ts = data.tasks.filter(
     (t) =>
       (filter === "all" || filter === t.state) &&
-      (t.title + t.id).toLowerCase().includes(search.trim().toLowerCase()),
+      searchable(t).includes(search.trim().toLowerCase()),
   );
   $(".tabs select").value = filter;
   document
@@ -584,7 +617,9 @@ function detail(id) {
       t.title +
       "</h1><p>" +
       summary(t) +
-      "</p>" +
+      '</p><button class="outline jump" onclick="trace(\'' +
+      id +
+      "')\">查看全链路与关联资料 →</button>" +
       info +
       "<h2>需求流转 · " +
       t.stage +
